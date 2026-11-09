@@ -141,6 +141,8 @@
   .summary-item .s-value{font-size:13px; font-weight:700; color:var(--text); font-family:'JetBrains Mono',monospace;}
   /* v2.2.136 신규: summary-bar 내부에 넣는 「📊 Excel出力」버튼 — 우측으로 밀어붙임(margin-left:auto) */
   .summary-bar .btn-inline-right{ margin-left:auto; }
+  /* v2.2.166 신규: summary-bar에 우측 버튼이 2개 이상일 때 두 번째부터는 auto 여백 해제(나란히 배치) */
+  .summary-bar .btn-inline-right ~ .btn-inline-right{ margin-left:0; }
   .result-count b{color:var(--accent);}
 
   /* ── Filter card ── */
@@ -328,6 +330,46 @@
     display:none; align-items:center; justify-content:center; flex-direction:column; gap:16px;
   }
   #busy-overlay.show{display:flex;}
+
+  /* v2.2.166 신규: 海上運賃 「freee計上サマリー」 팝업 */
+  #mt-freee-modal{
+    position:fixed; inset:0; background:rgba(8,10,14,0.55); z-index:9000;
+    display:none; align-items:center; justify-content:center; padding:20px;
+  }
+  #mt-freee-modal.show{display:flex;}
+  .fm-box{
+    background:var(--bg2); color:var(--text); border:1px solid var(--border); border-radius:12px;
+    width:min(1100px, 100%); max-height:90vh; display:flex; flex-direction:column;
+    box-shadow:0 10px 40px rgba(0,0,0,0.35);
+  }
+  .fm-head{display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--border);}
+  .fm-title{font-size:14px; font-weight:700;}
+  .fm-meta{font-size:11px; color:var(--text3);}
+  .fm-close{margin-left:auto; background:transparent; border:none; color:var(--text2); font-size:18px; cursor:pointer; line-height:1;}
+  .fm-body{padding:12px 18px; overflow:auto;}
+  .fm-warn{font-size:11px; color:var(--warn); font-weight:700; margin-bottom:8px;}
+  .fm-table{width:100%; border-collapse:collapse; font-size:12px;}
+  .fm-table th{font-size:10.5px; color:var(--text3); text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap;}
+  .fm-table td{padding:8px; border-bottom:1px solid var(--border); vertical-align:top;}
+  .fm-table td.num{text-align:right; white-space:nowrap; font-family:'JetBrains Mono',monospace;}
+  .fm-table tr.fm-total td{font-weight:700; background:var(--bg3);}
+  .fm-table tr.fm-subtotal td{font-weight:700; background:var(--bg3); color:var(--text2);}
+  .fm-table tr.fm-dept-first td{border-top:2px solid var(--border);}
+  .fm-dept{display:inline-block; padding:1px 8px; border-radius:10px; font-size:11px; font-weight:700; white-space:nowrap;
+    background:var(--bg4); color:var(--text);}
+  .fm-dept.d-koshi{background:var(--accent2-18); color:var(--text);}
+  .fm-dept.d-furugi{background:var(--warn-12); color:var(--warn);}
+  .fm-inv{font-family:'JetBrains Mono',monospace; overflow-wrap:anywhere; line-height:1.5;} /* v2.2.167: break-all → 「, 」 위치에서 줄바꿈(번호 중간 분리 방지) */
+  .fm-table th:last-child, .fm-table td:last-child{width:38%; white-space:normal;} /* v2.2.167: 긴 Invoice 줄은 열 안에서 줄바꿈(가로 넘침 방지) */
+  .fm-copy{
+    margin-left:6px; padding:2px 7px; font-size:11px; border-radius:6px; cursor:pointer;
+    background:var(--bg3); color:var(--text2); border:1px solid var(--border); white-space:nowrap;
+  }
+  .fm-copy:hover{border-color:var(--accent); color:var(--accent);}
+  .fm-copy.done{border-color:var(--accent); color:var(--accent);}
+  .fm-cell{display:flex; align-items:flex-start; justify-content:flex-end; gap:2px;}
+  .fm-cell.left{display:block;} /* v2.2.167: Invoice 열은 일반 줄바꿈(긴 목록이 테이블 폭을 밀어내지 않도록) */
+  .fm-foot{padding:10px 18px; border-top:1px solid var(--border); font-size:11px; color:var(--text3); text-align:center;}
   .busy-spinner{
     width:46px; height:46px; border:4px solid rgba(255,255,255,0.22); border-top-color:var(--accent);
     border-radius:50%; animation:busySpin 0.8s linear infinite;
@@ -437,7 +479,7 @@
   <div class="splash-logo">LEEN<span>AI</span></div>
   <div class="splash-sys">経理システム</div>
   <div class="splash-title">販売・仕入管理</div>
-  <div class="splash-ver" id="splashVer">COMPASS accounting UI v2.2.165 (2026-10-05)</div>
+  <div class="splash-ver" id="splashVer">COMPASS accounting UI v2.2.167 (2026-11-09)</div>
   <div class="splash-div"></div>
   <div class="splash-desc">
     このツールを使用するには<br>
@@ -462,7 +504,7 @@
   <div class="header-right">
     <button class="theme-toggle-btn" id="btn-theme-toggle" title="ダークモード/ホワイトモード切替">🌙</button>
     <button class="login-btn" id="btn-login">🔐 ログイン (COMPASS)</button>
-    <span class="version-pill">COMPASS accounting UI v2.2.165 (2026-10-05) ｜ 部分一致フィルタ スマート一致化(候補と一致時は完全一致)</span>
+    <span class="version-pill">COMPASS accounting UI v2.2.167 (2026-11-09) ｜ freee計上サマリー 部門(古紙/古着)×船社別に分割</span>
   </div>
 </div>
 <div style="text-align:right; padding:2px 24px 0; font-size:10px; color:var(--text3);">
@@ -3767,6 +3809,42 @@
        完全一致 select 필터·날짜 필터 로직은 무변경. `partialMatch()` 자체도 유지(내부 재사용).
      - **향후 규칙**: 部分一致 필드를 새로 추가할 때는 `partialMatch()`를 직접 쓰지 말고
        `smartMatchAny()`를 사용할 것.
+
+   v2.2.166 (2026-11-09) : 🧾 海上運賃 「freee計上サマリー」 팝업 신규
+     (사용자 요청 — freee 계상 시 船社별 非課税合計/課税合計 + 備考에 Invoice No.를 넣는데,
+     Invoice No.가 한 줄이면 한 번에 복사할 수 있어 편리 → 잇뽀 B안(팝업) 채택, 구분자 「, 」)
+     - **신규 UI**: 集計바에 「🧾 freee計上サマリー」 버튼(Excel出力 왼쪽). 클릭 시 팝업에 船社별
+       件数 / 非課税合計 / 課税合計(税込) / 総額 / Invoice No.(오름차순·「, 」 구분 한 줄) 표시,
+       각 값 옆 📋로 클립보드 복사. 금액 복사값은 freee 입력용으로 ¥·쉼표 없는 정수.
+       船社 2개 이상이면 「全船社合計」 행 추가. 支払日 복수/未入力 행 포함 시 경고 표시.
+     - **대상 행**: 화면과 동일(`maritimeMatchesExcept(b,null)` + `dedupByInvoiceBooking()`).
+       체크 행이 있으면 체크 행만 대상(팝업 헤더에 「チェック行のみ」 표시).
+     - **공용 함수화**: 非課税/課税 합계 계산식을 `calcMaritimeTaxTotals(rows)`로 이동하고
+       `renderMaritimeTable()` 集計바도 이 함수를 호출(계산식 자체는 v2.2.150과 동일 —
+       集計바와 팝업 금액이 항상 일치). 신규 함수: `joinMaritimeInvoices()`,
+       `buildMaritimeFreeeSummary()`, `copyTextToClipboard()`(execCommand fallback),
+       `ensureMaritimeFreeeModal()`(최초 1회 DOM 생성), `openMaritimeFreeeSummary()`,
+       `closeMaritimeFreeeSummary()`(✕ / Esc / 배경 클릭).
+     - **CSS**: `#mt-freee-modal`·`.fm-*` 신규(테마 변수 사용, 라이트/다크 대응),
+       `.summary-bar .btn-inline-right ~ .btn-inline-right{margin-left:0}`(우측 버튼 2개 나란히).
+     - **범위 밖(변경 없음)**: 필터·dedup·정렬·Excel出力·支払日 PATCH·다른 5탭 무변경.
+     - **문법/전체 검토**: `node --check` 통과, 계산 함수 node 단위테스트, 태그 짝 일치 확인,
+       팝업 footer에 `✦ Powered by LEENAI Automation System` 추가(실사용 위치 1곳 증가).
+
+   v2.2.167 (2026-11-09) : 🗂️ freee計上サマリー를 部門(古紙/古着)×船社 단위로 분할
+     (사용자 요청 — "고지와 헌옷 부문을 따로 계상한다. Invoice No.가 N으로 시작하면 고지, U로 시작하면 헌옷")
+     - **핵심 변경**: `maritimeDeptOf(invoiceNo)` 신규 — Invoice No. 첫 글자(trim·대문자화)로 판정,
+       N=古紙 / U=古着 / 그 외=その他. `buildMaritimeFreeeSummary()`를 部門→船社 2단 그룹으로 재작성
+       (`summarizeMaritimeRows()` 신규, 금액은 기존 공용 `calcMaritimeTaxTotals()` 그대로 사용).
+     - **팝업 표시**: 맨 앞 「部門」 열(古紙/古着 배지) 추가, 순서 古紙→古着→その他, 각 部門 안은 船社 오름차순.
+       같은 部門에 船社가 2개 이상이면 「○○ 小計」 행, 部門이 2개 이상이면 「全体合計」 행 표시.
+       (v2.2.166의 「全船社合計」는 部門 혼합이라 freee 계상에 쓰이지 않으므로 「全体合計」로 대체)
+       N/U 이외로 시작하는 Invoice가 있으면 「その他」로 분류하고 경고 표시. footer에 판정 규칙 표기.
+     - **CSS 보완**: Invoice 열이 공용 `tbody td{white-space:nowrap}`를 상속해 긴 목록(全体合計)이 팝업 밖으로
+       넘치던 문제 → Invoice 열만 `white-space:normal`·폭 38%·블록 배치, 줄바꿈은 「, 」 위치에서.
+     - **범위 밖(변경 없음)**: 集計바·필터·dedup·Excel出力·支払日 PATCH·다른 5탭 무변경.
+     - **문법/전체 검토**: `node --check` 통과, 태그 짝 일치, 브라우저 테스트(古紙/古着/その他 혼합) 확인,
+       `✦ Powered by LEENAI Automation System` 실사용 위치 수 유지.
    ✦ Powered by LEENAI Automation System
 ============================================================ */
 
@@ -9551,8 +9629,8 @@ function renderMaritimeTable(){
   // 두 버킷 사이에서 옮기는 것뿐이라 합계 자체(総費用)는 기존과 동일, 行별 표시(Doc(税)/
   // bl_etc(税)/Total(税) 컬럼)도 전혀 변경 없음 — 集計바의 非課税合計/課税合計(税込) 2개
   // 항목 표시값만 교정됨.
-  const totalUntaxable = rows.reduce((s,b)=>s+(b.freightJpy||0)+(b.maritimeSeal||0)+(b.blEtc||0)+(b.docTaxable?0:(b.maritimeDoc||0)),0);
-  const totalTaxable   = rows.reduce((s,b)=>s+(b.docTaxable?(b.maritimeDocTaxIncl||0):0)+(b.blEtcTaxIncl||0),0);
+  // v2.2.166: 계산식은 그대로, freee計上サマリー와 동일 결과를 보장하기 위해 공용 함수 calcMaritimeTaxTotals()로 이동
+  const { untaxable: totalUntaxable, taxable: totalTaxable } = calcMaritimeTaxTotals(rows);
   const totalAll        = totalUntaxable + totalTaxable;
   const totalAllBase    = rows.reduce((s,b)=>s+(b.maritimeTotal||0),0); // v2.2.102: 총費用의 税抜기준(=行のTotal base) 합계 신규(通関v2.2.100과 동일 패턴)
   document.getElementById('mt-summary').innerHTML = `
@@ -9561,8 +9639,10 @@ function renderMaritimeTable(){
     <div class="summary-item"><span class="s-label">非課税合計</span><span class="s-value">${fmtYen(totalUntaxable)}</span></div>
     <div class="summary-item"><span class="s-label">課税合計(税込)</span><span class="s-value">${fmtYen(totalTaxable)}</span></div>
     <div class="summary-item"><span class="s-label">総費用(税)</span><span class="s-value">${fmtYenTax(totalAllBase, totalAll)}</span></div>
+    <button class="btn btn-inline-right" id="btn-mt-freee" title="船社別の非課税合計・課税合計とInvoice No.(一行)をコピーできます。チェック行があればチェック行のみ対象">🧾 freee計上サマリー</button>
     <button class="btn btn-inline-right" id="btn-mt-excel">📊 Excel出力</button>
   `;
+  document.getElementById('btn-mt-freee').onclick = ()=> openMaritimeFreeeSummary(); // v2.2.166 신규
   document.getElementById('btn-mt-excel').onclick = ()=> exportMaritimeExcel(); // v2.2.138 신규
 
   const tbody = document.getElementById('mt-tbody');
@@ -9772,6 +9852,167 @@ function showMaritimeToast(msg){
   t.classList.add('show');
   if(mtToastTimer) clearTimeout(mtToastTimer);
   mtToastTimer = setTimeout(()=> t.classList.remove('show'), 3200);
+}
+
+/* ============================================================
+   v2.2.166 신규: 海上運賃 「freee計上サマリー」
+   - 대상: 화면과 동일(maritimeMatchesExcept + dedupByInvoiceBooking). 체크 행이 있으면 체크 행만.
+   - 船社별 그룹: 件数 / 非課税合計 / 課税合計(税込) / Invoice No.(오름차순, 「, 」 구분 한 줄)
+   - 각 값 옆 📋 버튼으로 클립보드 복사(금액은 freee 입력용으로 ¥·쉼표 없는 정수)
+============================================================ */
+function calcMaritimeTaxTotals(rows){
+  // v2.2.150 계산식 그대로(비과세 Doc은 非課税合計, 과세 Doc(税込)+bl_etc(税込)는 課税合計)
+  const untaxable = rows.reduce((s,b)=>s+(b.freightJpy||0)+(b.maritimeSeal||0)+(b.blEtc||0)+(b.docTaxable?0:(b.maritimeDoc||0)),0);
+  const taxable   = rows.reduce((s,b)=>s+(b.docTaxable?(b.maritimeDocTaxIncl||0):0)+(b.blEtcTaxIncl||0),0);
+  return { untaxable, taxable };
+}
+
+const MT_FREEE_INVOICE_SEP = ', ';
+function joinMaritimeInvoices(rows){
+  const list = uniq(rows.map(b=>String(b.invoiceNo||'').trim()).filter(Boolean));
+  list.sort((a,b)=>a.localeCompare(b, 'en', {numeric:true, sensitivity:'base'}));
+  return list.join(MT_FREEE_INVOICE_SEP);
+}
+
+/* v2.2.167: Invoice No. 첫 글자로 部門 판정 — N=古紙 / U=古着 / 그 외=その他(경고 대상).
+   freee에서 部門(タグ)별로 따로 계상하므로 サマリー를 部門×船社 단위로 분할한다. */
+const MT_FREEE_DEPTS = [
+  { key:'koshi',  label:'古紙',  prefix:'N' },
+  { key:'furugi', label:'古着',  prefix:'U' },
+  { key:'other',  label:'その他', prefix:'' }
+];
+function maritimeDeptOf(invoiceNo){
+  const head = String(invoiceNo||'').trim().charAt(0).toUpperCase();
+  return MT_FREEE_DEPTS.find(d=>d.prefix && d.prefix === head) || MT_FREEE_DEPTS[MT_FREEE_DEPTS.length-1];
+}
+
+function summarizeMaritimeRows(gRows){
+  const t = calcMaritimeTaxTotals(gRows);
+  return { count:gRows.length, untaxable:Math.round(t.untaxable), taxable:Math.round(t.taxable), invoices:joinMaritimeInvoices(gRows) };
+}
+
+function buildMaritimeFreeeSummary(){
+  let rows = bookings.filter(b=>maritimeMatchesExcept(b, null));
+  rows = dedupByInvoiceBooking(rows).rows;
+  const checked = rows.filter(b=>maritimeSelectedInvoices.has(b.invoiceNo));
+  const useChecked = checked.length > 0;
+  if(useChecked) rows = checked;
+
+  const depts = MT_FREEE_DEPTS.map(d=>{
+    const dRows = rows.filter(b=>maritimeDeptOf(b.invoiceNo).key === d.key);
+    if(!dRows.length) return null;
+    const cMap = new Map();
+    dRows.forEach(b=>{
+      const c = String(b.carrier||'').trim() || '(船社未設定)';
+      if(!cMap.has(c)) cMap.set(c, []);
+      cMap.get(c).push(b);
+    });
+    const groups = [...cMap.entries()]
+      .sort((a,b)=>a[0].localeCompare(b[0], 'en', {sensitivity:'base'}))
+      .map(([carrier, gRows])=>Object.assign({ carrier }, summarizeMaritimeRows(gRows)));
+    return { dept:d, groups, subtotal:summarizeMaritimeRows(dRows) };
+  }).filter(Boolean);
+
+  const payDates = uniq(rows.map(b=>b.maritimePaymentDate||'')).sort();
+  return { useChecked, rows, depts, total:summarizeMaritimeRows(rows), payDates };
+}
+
+async function copyTextToClipboard(text){
+  try{
+    if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(text); return true; }
+  }catch(e){ /* fallback으로 진행 */ }
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.top='-1000px';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  }catch(e){ return false; }
+}
+
+function ensureMaritimeFreeeModal(){
+  let m = document.getElementById('mt-freee-modal');
+  if(m) return m;
+  m = document.createElement('div');
+  m.id = 'mt-freee-modal';
+  m.innerHTML = `
+    <div class="fm-box" role="dialog" aria-modal="true" aria-labelledby="fm-title">
+      <div class="fm-head">
+        <span class="fm-title" id="fm-title">🧾 freee計上サマリー（海上運賃）</span>
+        <span class="fm-meta" id="fm-meta"></span>
+        <button class="fm-close" id="fm-close" title="閉じる (Esc)">✕</button>
+      </div>
+      <div class="fm-body" id="fm-body"></div>
+      <div class="fm-foot">部門: Invoice No.先頭 N=古紙 ／ U=古着 ｜ 金額コピーは ¥・カンマなしの数字 ／ Invoice No.は昇順・「, 」区切り<br>✦ Powered by LEENAI Automation System</div>
+    </div>`;
+  document.body.appendChild(m);
+  m.addEventListener('click', (e)=>{ if(e.target === m) closeMaritimeFreeeSummary(); });
+  m.querySelector('#fm-close').onclick = closeMaritimeFreeeSummary;
+  document.addEventListener('keydown', (e)=>{ if(e.key === 'Escape' && m.classList.contains('show')) closeMaritimeFreeeSummary(); });
+  m.querySelector('#fm-body').addEventListener('click', async (e)=>{
+    const btn = e.target.closest('.fm-copy');
+    if(!btn) return;
+    const ok = await copyTextToClipboard(btn.dataset.copy || '');
+    const orig = btn.dataset.label || btn.textContent;
+    btn.dataset.label = orig;
+    btn.textContent = ok ? '✔ コピー済' : '✖ 失敗';
+    btn.classList.toggle('done', ok);
+    setTimeout(()=>{ btn.textContent = orig; btn.classList.remove('done'); }, 1500);
+  });
+  return m;
+}
+
+function openMaritimeFreeeSummary(){
+  const m = ensureMaritimeFreeeModal();
+  const sm = buildMaritimeFreeeSummary();
+  const copyBtn = (val)=>`<button class="fm-copy" data-copy="${escapeHtml(String(val))}">📋</button>`;
+  const payLabel = sm.payDates.map(d=>d || '未入力').join(' / ') || '－';
+  document.getElementById('fm-meta').textContent =
+    `${sm.useChecked ? 'チェック行のみ' : '検索結果すべて'} ｜ ${sm.total.count}件 ｜ 支払日: ${payLabel}`;
+
+  const body = document.getElementById('fm-body');
+  if(!sm.rows.length){
+    body.innerHTML = `<div class="fm-warn">対象データがありません（検索条件を確認してください）</div>`;
+    m.classList.add('show');
+    return;
+  }
+  const warns = [];
+  if(sm.payDates.length > 1) warns.push('⚠ 支払日が異なる行が含まれています。計上日ごとに支払日で絞り込んでください。');
+  if(sm.payDates.includes('')) warns.push('⚠ 支払日が未入力の行が含まれています。');
+  const otherDept = sm.depts.find(x=>x.dept.key === 'other');
+  if(otherDept) warns.push(`⚠ Invoice No.がN(古紙)/U(古着)以外で始まる行が${otherDept.subtotal.count}件あります（「その他」に分類）。`);
+
+  // v2.2.167: 部門列 추가. kind = 'row'(船社行) / 'sub'(部門小計) / 'total'(全体合計)
+  const deptBadge = (d)=>`<span class="fm-dept d-${d.key}">${d.label}</span>`;
+  const rowHtml = (g, kind, d, first)=>`
+    <tr class="${kind==='total'?'fm-total':kind==='sub'?'fm-subtotal':''} ${first?'fm-dept-first':''}">
+      <td>${kind==='total' ? '全部門' : deptBadge(d)}</td>
+      <td>${kind==='total' ? '全体合計' : kind==='sub' ? `${d.label} 小計` : escapeHtml(g.carrier)}</td>
+      <td class="num">${g.count}</td>
+      <td class="num"><div class="fm-cell">${fmtYen(g.untaxable)}${copyBtn(g.untaxable)}</div></td>
+      <td class="num"><div class="fm-cell">${fmtYen(g.taxable)}${copyBtn(g.taxable)}</div></td>
+      <td class="num">${fmtYen(g.untaxable + g.taxable)}</td>
+      <td><div class="fm-cell left"><span class="fm-inv">${escapeHtml(g.invoices)}</span>${copyBtn(g.invoices)}</div></td>
+    </tr>`;
+  body.innerHTML = `
+    ${warns.map(w=>`<div class="fm-warn">${w}</div>`).join('')}
+    <table class="fm-table">
+      <thead><tr><th>部門</th><th>船社</th><th>件数</th><th>非課税合計</th><th>課税合計(税込)</th><th>総額</th><th>Invoice No.（備考用）</th></tr></thead>
+      <tbody>
+        ${sm.depts.map(x=>
+            x.groups.map((g,i)=>rowHtml(g, 'row', x.dept, i===0)).join('') +
+            (x.groups.length > 1 ? rowHtml(x.subtotal, 'sub', x.dept, false) : '')
+          ).join('')}
+        ${sm.depts.length > 1 ? rowHtml(sm.total, 'total', null, true) : ''}
+      </tbody>
+    </table>`;
+  m.classList.add('show');
+}
+
+function closeMaritimeFreeeSummary(){
+  const m = document.getElementById('mt-freee-modal');
+  if(m) m.classList.remove('show');
 }
 
 /* 초기 렌더 */
