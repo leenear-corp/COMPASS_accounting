@@ -479,7 +479,7 @@
   <div class="splash-logo">LEEN<span>AI</span></div>
   <div class="splash-sys">経理システム</div>
   <div class="splash-title">販売・仕入管理</div>
-  <div class="splash-ver" id="splashVer">COMPASS accounting UI v2.2.168 (2026-11-16)</div>
+  <div class="splash-ver" id="splashVer">COMPASS accounting UI v2.2.170 (2026-11-16)</div>
   <div class="splash-div"></div>
   <div class="splash-desc">
     このツールを使用するには<br>
@@ -504,7 +504,7 @@
   <div class="header-right">
     <button class="theme-toggle-btn" id="btn-theme-toggle" title="ダークモード/ホワイトモード切替">🌙</button>
     <button class="login-btn" id="btn-login">🔐 ログイン (COMPASS)</button>
-    <span class="version-pill">COMPASS accounting UI v2.2.168 (2026-11-16) ｜ 運送料:渡し条件「港」行・通関:乙仲「国内転売」行を非表示</span>
+    <span class="version-pill">COMPASS accounting UI v2.2.170 (2026-11-16) ｜ 運送料タブ 検索条件に B/L No.(複数選択) 追加</span>
   </div>
 </div>
 <div style="text-align:right; padding:2px 24px 0; font-size:10px; color:var(--text3);">
@@ -3863,6 +3863,30 @@
      - **성능 메모**: 取得(ライブデータ取得) 시간은 동일. 그리드 그리기·필터 재계산 대상 행만 줄어듦.
      - **문법/전체 검토**: `node --check` 통과, 판정 함수 node 단위테스트, 태그 짝 v2.2.167과 일치,
        `✦ Powered by LEENAI Automation System` 실사용 위치 수 유지.
+
+   v2.2.169 (2026-11-16) : 🔗 運送料タブ B/L No. 라이브 연동
+     (사용자 제보 — "運送料탭 그리드의 B/L No.열이 하나도 안 보여요")
+     - **원인**: 회귀 버그 아님. v2.2.28(運送料 라이브 연동 착수) 당시 필드 소스 미확정으로 `drayBlNo: ''`
+       고정(「⏳ 미확정」 주석)인 채로 남아 있었음 — 라이브 데이터에서는 처음부터 항상 空欄(목데이터만 일부 표시).
+     - **소스 확정**: コンテナ情報 테이블에는 B/L 필드가 없고, booking의 `cr49f_bl_number`(B/L 番号, Text)뿐
+       (Compass_Database_document / COMPASS_MAPPING_MASTER 확인, 海上運賃タブ v2.2.104에서 실화면 검증 완료된 동일 필드).
+     - **변경**: `loadLiveDray()`의 booking 헤더 개별조회 $select에 `cr49f_bl_number` 추가 → `bookingHeaderCache`에
+       `blNo` 보관 → `drayBlNo`로 연결. 같은 booking 요청에 필드만 추가했으므로 API 호출 수 변화 없음.
+     - **범위 밖(변경 없음)**: 그리드 열 위치·Excel出力 열(이미 drayBlNo 출력 중)·필터·仕入タブ·PATCH 무변경.
+     - **문법/전체 검토**: `node --check` 통과, 태그 짝 v2.2.168과 일치,
+       `✦ Powered by LEENAI Automation System` 실사용 위치 수 유지.
+
+   v2.2.170 (2026-11-16) : 🔎 運送料タブ 検索条件に B/L No. 複数選択(OR) 추가
+     (사용자 요청 — "検索条件에 B/L No.를 Booking No와 같은 複数選択(OR)으로 넣어주세요")
+     - **배치**: Booking No 바로 뒤(海上運賃タブ와 동일 순서). 라벨 「B/L No. 複数選択(OR)」, id `msel-dr-blno`.
+     - **필터 필드 추가 5곳 규칙(§4-4) 준수**: ① `drayFilter.blNo` ② `drayMatchesExcept()` 'blNo' 분기
+       ③ `computeDrayOptions()` case 'blNo' ④ `refreshDrayFilterUI()`(선택지 재계산·무효 선택 정리·재렌더)
+       ⑤ `initDrayTab()` HTML·초기 렌더·条件クリア 초기화.
+     - **반영 범위**: 공용 판정 함수 경유이므로 화면·Excel出力·集計바·다른 필터 카스케이드에 자동 반영.
+       渡し条件「港」행의 B/L은 선택지에 나오지 않음(v2.2.168 판정이 먼저 적용).
+     - **범위 밖(변경 없음)**: フリー検索 대상 필드(Invoice/Booking/Container 그대로)·仕入タブ·데이터 취득·PATCH 무변경.
+     - **문법/전체 검토**: `node --check` 통과, 필터 판정 node 단위테스트, 태그 짝 일치,
+       `✦ Powered by LEENAI Automation System` 실사용 위치 수 유지.
    ✦ Powered by LEENAI Automation System
 ============================================================ */
 
@@ -5260,21 +5284,24 @@ async function loadLiveDray(topN, opts={}){
       // 売上タブのような sale_detail/purchase_contract 経由の追加照会は不要(タブの表示範囲を超える照会は
       // しない、§0 원칙)
       const bkGuid = rc._crcf9_booking_id_value;
-      let invoiceNo = '', bookingNo = '', atd = '';
+      let invoiceNo = '', bookingNo = '', atd = '', blNo = ''; // v2.2.169: blNo 추가
       if(bkGuid){
         if(bookingHeaderCache[bkGuid]===undefined){
           try{
-            const bk = await dvGet(`cr49f_bookings(${bkGuid})?$select=cr49f_invoice_no,cr49f_booking_no,crcf9_bl_etd`);
+            // v2.2.169: B/L No.(cr49f_bl_number, booking 헤더 저장필드 — 海上運賃タブ v2.2.104와 동일 소스,
+            // COMPASS_MAPPING_MASTER 확정) 추가. 같은 booking 요청에 필드 1개만 늘린 것이라 API 호출 수 변화 없음.
+            const bk = await dvGet(`cr49f_bookings(${bkGuid})?$select=cr49f_invoice_no,cr49f_booking_no,crcf9_bl_etd,cr49f_bl_number`);
             bookingHeaderCache[bkGuid] = {
               invoiceNo: bk.cr49f_invoice_no || '', bookingNo: bk.cr49f_booking_no || '',
               atd: bk.crcf9_bl_etd ? String(bk.crcf9_bl_etd).slice(0,10) : '',
+              blNo: bk.cr49f_bl_number || '',
             };
           }catch(e){
-            bookingHeaderCache[bkGuid] = { invoiceNo:'', bookingNo:'', atd:'' };
+            bookingHeaderCache[bkGuid] = { invoiceNo:'', bookingNo:'', atd:'', blNo:'' };
             diagnostics.push(`ブッキング本体個別照会失敗(GUID:${bkGuid.slice(0,8)}…): ${e.message}`);
           }
         }
-        ({invoiceNo, bookingNo, atd} = bookingHeaderCache[bkGuid]);
+        ({invoiceNo, bookingNo, atd, blNo} = bookingHeaderCache[bkGuid]);
       }
 
       // v2.2.30 수정: 運送業者명은 crcf9_drays entity set 404 이슈(CLAUDE-D365_Connect_v2_3.md §10 기존
@@ -5400,7 +5427,7 @@ async function loadLiveDray(topN, opts={}){
         incoterms: (rc.crcf9_incoterms!=null) ? String(rc.crcf9_incoterms).trim() : '', // v2.2.168 신규: 渡し条件(運送料タブ 港行 非表示 판정용, 화면 비표시)
         drayCost: rc.crcf9_dray_cost ?? 0, drayHighway: rc.crcf9_other_expense ?? 0,
         drayPaymentDate: rc.crcf9_dray_payment_date ? String(rc.crcf9_dray_payment_date).slice(0,10) : '',
-        drayBlNo: '', // ⏳ 미확정 — 다음 세션 확인 필요(§9-4 방식, 실화면 대조로 필드 소스 확정할 것)
+        drayBlNo: blNo, // v2.2.169: v2.2.28 이후 소스 미확정으로 항상 空欄이던 것을 booking의 cr49f_bl_number로 연결
         drayUpdatedAt: updatedAtJst, drayUpdatedBy: updatedByName,
       };
     } // end processOneContainer (v2.2.59)
@@ -8498,6 +8525,7 @@ function showPurchaseToast(msg){
 const drayFilter = {
   plant: '', vendor: '', // v2.2.108: vendor 複数選択({selected:[]}) → 単一選択(문자열)로 변경
   invoiceNo: {selected:[]}, bookingNo: {selected:[]}, containerNo: {selected:[]},
+  blNo: {selected:[]}, // v2.2.170 신규: B/L No. 複数選択(OR) — 海上運賃タブ blNumber와 동일 패턴
   freeText: '',
   atdFrom: '', atdTo: '', // v2.2.27: ATD 기간검색 신규 추가(사용자 요청, 전 탭 공통)
   workFrom: '', workTo: '',
@@ -8521,6 +8549,7 @@ function drayMatchesExcept(c, exceptDim){
   if(exceptDim!=='vendor' && f.vendor && c.drayVendor !== f.vendor) return false;
   if(exceptDim!=='invoiceNo' && f.invoiceNo.selected.length && !f.invoiceNo.selected.includes(c.invoiceNo)) return false;
   if(exceptDim!=='bookingNo' && f.bookingNo.selected.length && !f.bookingNo.selected.includes(c.bookingNo)) return false;
+  if(exceptDim!=='blNo' && f.blNo.selected.length && !f.blNo.selected.includes(c.drayBlNo)) return false; // v2.2.170 신규
   if(exceptDim!=='containerNo' && f.containerNo.selected.length && !f.containerNo.selected.includes(c.containerNo)) return false;
   if(exceptDim!=='freeText' && f.freeText && !smartMatchAny(c, ['invoiceNo','bookingNo','containerNo'], f.freeText, purchaseContainers)) return false; // v2.2.165: 스마트 매칭
   if(exceptDim!=='atdRange' && (f.atdFrom || f.atdTo) && !inRange(c.atd, f.atdFrom, f.atdTo)) return false;
@@ -8538,6 +8567,7 @@ function computeDrayOptions(dim){
     case 'vendor':           return uniq(matches.map(c=>c.drayVendor)).sort();
     case 'invoiceNo':        return uniq(matches.map(c=>c.invoiceNo)).sort();
     case 'bookingNo':        return uniq(matches.map(c=>c.bookingNo)).sort();
+    case 'blNo':             return uniq(matches.map(c=>c.drayBlNo)).sort(); // v2.2.170 신규
     case 'containerNo':      return uniq(matches.map(c=>c.containerNo)).sort();
     case 'workDateMulti':    return uniq(matches.map(c=>c.workDate).filter(Boolean)).sort().reverse();
     case 'paymentDateMulti': return uniq(matches.map(c=>c.drayPaymentDate).filter(Boolean)).sort().reverse();
@@ -8551,6 +8581,7 @@ function refreshDrayFilterUI(){
   const vendorOptions      = computeDrayOptions('vendor');
   const invoiceOptions     = computeDrayOptions('invoiceNo');
   const bookingOptions     = computeDrayOptions('bookingNo');
+  const blNoOptions        = computeDrayOptions('blNo'); // v2.2.170 신규
   const containerOptions   = computeDrayOptions('containerNo');
   const workDateOptions    = computeDrayOptions('workDateMulti');
   const paymentDateOptions = computeDrayOptions('paymentDateMulti');
@@ -8559,6 +8590,7 @@ function refreshDrayFilterUI(){
   if(f.vendor && !vendorOptions.includes(f.vendor)) f.vendor = '';
   f.invoiceNo.selected = f.invoiceNo.selected.filter(v=>invoiceOptions.includes(v));
   f.bookingNo.selected = f.bookingNo.selected.filter(v=>bookingOptions.includes(v));
+  f.blNo.selected = f.blNo.selected.filter(v=>blNoOptions.includes(v)); // v2.2.170 신규
   f.containerNo.selected = f.containerNo.selected.filter(v=>containerOptions.includes(v));
   f.workDateMulti.selected = f.workDateMulti.selected.filter(v=>workDateOptions.includes(v));
   f.paymentDateMulti.selected = f.paymentDateMulti.selected.filter(v=>paymentDateOptions.includes(v));
@@ -8566,6 +8598,7 @@ function refreshDrayFilterUI(){
   rebuildSelect('dr-vendor', vendorOptions, f.vendor);
   renderMultiSelect('msel-dr-invoice', 'Invoice No', 'multi', invoiceOptions, f.invoiceNo, refreshDrayFilterUI);
   renderMultiSelect('msel-dr-booking', 'Booking No', 'multi', bookingOptions, f.bookingNo, refreshDrayFilterUI);
+  renderMultiSelect('msel-dr-blno', 'B/L No.', 'multi', blNoOptions, f.blNo, refreshDrayFilterUI); // v2.2.170 신규
   renderMultiSelect('msel-dr-container', 'Container No', 'multi', containerOptions, f.containerNo, refreshDrayFilterUI);
   rebuildSelect('dr-plant', plantOptions, f.plant);
   renderMultiSelect('msel-dr-workdate', '作業日(個別)', 'multi', workDateOptions, f.workDateMulti, refreshDrayFilterUI);
@@ -8580,6 +8613,7 @@ function initDrayTab(){
   const plantOpts   = uniq(purchaseContainers.map(c=>c.drayPlant)).sort();
   const invoiceOpts = uniq(purchaseContainers.map(c=>c.invoiceNo)).sort();
   const bookingOpts = uniq(purchaseContainers.map(c=>c.bookingNo)).sort();
+  const blNoOpts    = uniq(purchaseContainers.map(c=>c.drayBlNo)).sort(); // v2.2.170 신규(초기값, 직후 refreshDrayFilterUI()가 카스케이드로 재계산)
   const cntrOpts    = uniq(purchaseContainers.map(c=>c.containerNo)).sort();
   const workDateOpts = uniq(purchaseContainers.map(c=>c.workDate).filter(Boolean)).sort().reverse(); // v2.2.146 신규 (v2.2.147: 내림차순으로 변경 — 최신 날짜가 먼저 보이도록)
   const paymentDateOpts = uniq(purchaseContainers.map(c=>c.drayPaymentDate).filter(Boolean)).sort().reverse(); // v2.2.146 신규 (v2.2.147: 내림차순으로 변경 — 최신 날짜가 먼저 보이도록)
@@ -8611,6 +8645,10 @@ function initDrayTab(){
         <div class="filter-group wide">
           <div class="filter-label">Booking No <span class="tag-multi">複数選択(OR)</span></div>
           <div class="msel" id="msel-dr-booking"></div>
+        </div>
+        <div class="filter-group wide">
+          <div class="filter-label">B/L No. <span class="tag-multi">複数選択(OR)</span></div>
+          <div class="msel" id="msel-dr-blno"></div>
         </div>
         <div class="filter-group wide">
           <div class="filter-label">Container No <span class="tag-multi">複数選択(OR)</span></div>
@@ -8692,6 +8730,7 @@ function initDrayTab(){
   document.getElementById('dr-vendor').onchange = (e)=>{ drayFilter.vendor = e.target.value; refreshDrayFilterUI(); }; // v2.2.108: 複数選択→単一選択으로 변경 / v2.2.156: 카스케이드 적용
   renderMultiSelect('msel-dr-invoice', 'Invoice No', 'multi', invoiceOpts, drayFilter.invoiceNo, refreshDrayFilterUI);
   renderMultiSelect('msel-dr-booking', 'Booking No', 'multi', bookingOpts, drayFilter.bookingNo, refreshDrayFilterUI);
+  renderMultiSelect('msel-dr-blno', 'B/L No.', 'multi', blNoOpts, drayFilter.blNo, refreshDrayFilterUI); // v2.2.170 신규
   renderMultiSelect('msel-dr-container', 'Container No', 'multi', cntrOpts, drayFilter.containerNo, refreshDrayFilterUI);
 
   wireFreeTextAutocomplete('dr-freetext', q=>freeTextCandidates(purchaseContainers.filter(c=>!isDrayHiddenRow(c)), ['invoiceNo','bookingNo','containerNo'], q), v=>{ drayFilter.freeText = v; refreshDrayFilterUI(); }); // v2.2.77 신규
@@ -8707,7 +8746,7 @@ function initDrayTab(){
   renderMultiSelect('msel-dr-paydate', '支払日(個別)', 'multi', paymentDateOpts, drayFilter.paymentDateMulti, refreshDrayFilterUI); // v2.2.146 신규 / v2.2.156: 카스케이드 적용
   document.getElementById('dr-reset').onclick = ()=>{
     drayFilter.plant='';
-    drayFilter.invoiceNo.selected=[]; drayFilter.bookingNo.selected=[];
+    drayFilter.invoiceNo.selected=[]; drayFilter.bookingNo.selected=[]; drayFilter.blNo.selected=[]; // v2.2.170: blNo 추가
     drayFilter.containerNo.selected=[]; drayFilter.vendor=''; // v2.2.108: vendor 문자열로 변경
     drayFilter.freeText=''; drayFilter.atdFrom=''; drayFilter.atdTo='';
     drayFilter.workFrom=''; drayFilter.workTo='';
