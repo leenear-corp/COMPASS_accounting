@@ -479,7 +479,7 @@
   <div class="splash-logo">LEEN<span>AI</span></div>
   <div class="splash-sys">経理システム</div>
   <div class="splash-title">販売・仕入管理</div>
-  <div class="splash-ver" id="splashVer">COMPASS accounting UI v2.2.170 (2026-11-16)</div>
+  <div class="splash-ver" id="splashVer">COMPASS accounting UI v2.2.171 (2026-12-02)</div>
   <div class="splash-div"></div>
   <div class="splash-desc">
     このツールを使用するには<br>
@@ -504,7 +504,7 @@
   <div class="header-right">
     <button class="theme-toggle-btn" id="btn-theme-toggle" title="ダークモード/ホワイトモード切替">🌙</button>
     <button class="login-btn" id="btn-login">🔐 ログイン (COMPASS)</button>
-    <span class="version-pill">COMPASS accounting UI v2.2.170 (2026-11-16) ｜ 運送料タブ 検索条件に B/L No.(複数選択) 追加</span>
+    <span class="version-pill">COMPASS accounting UI v2.2.171 (2026-12-02) ｜ 取得期間 ATD未入力時はETD基準で取得</span>
   </div>
 </div>
 <div style="text-align:right; padding:2px 24px 0; font-size:10px; color:var(--text3);">
@@ -3887,6 +3887,25 @@
      - **범위 밖(변경 없음)**: フリー検索 대상 필드(Invoice/Booking/Container 그대로)·仕入タブ·데이터 취득·PATCH 무변경.
      - **문법/전체 검토**: `node --check` 통과, 필터 판정 node 단위테스트, 태그 짝 일치,
        `✦ Powered by LEENAI Automation System` 실사용 위치 수 유지.
+
+   v2.2.171 (2026-12-02) : 📅 取得期間 판정 — ATD 미입력 booking은 ETD(cr49f_etd) 기준으로 취득
+     (사용자 요청 — "ATD(crcf9_bl_etd)가 비어 있을 때는 cr49f_etd 기준, 값이 있을 때는 ATD 기준으로")
+     - **발견 경위**: COMPASS 搬入票에는 보이는 NCL2611-22(TYOGQ3755600, ETD 2026/12/04, B/L 미발행)가
+       이 UI 6탭 어디에도 나오지 않음 → 원인은 `crcf9_bl_etd`(B/L 발행 후 확정 ETD)가 null이라
+       `crcf9_bl_etd ge/le` 비교에서 자동 제외(v2.2.31부터의 의도된 동작)였음. 사용자가 실테이블에서 BL ETD 空欄·ETD 값 있음 확인.
+     - **변경**: 신규 공용 함수 `buildAtdEtdQuery(range, dateOnly)` —
+       `(crcf9_bl_etd ge FROM and crcf9_bl_etd le TO) or (crcf9_bl_etd eq null and cr49f_etd ge FROM and cr49f_etd le TO)`
+       ($orderby `crcf9_bl_etd desc,cr49f_etd desc`). `loadLiveSales()`(売上/Commission/通関/海上運賃)와
+       `loadLiveDray()`(仕入/運送料)의 부킹 조회 2곳에 적용 → 6탭 전부 반영.
+       필드 근거: CLAUDE-D365_Connect §7-1 `cr49f_etd`(ETD) / `getEtd()` 헬퍼(BL ETD 우선, 없으면 예정 ETD)와 같은 규칙.
+     - **방어 처리**: `cr49f_etd`가 Date-only 형식이라 날짜시각 리터럴 비교가 거부되면(incompatible types 등)
+       `YYYY-MM-DD` 리터럴로 1회 재시도하고 diagnostics에 기록(`ETD_FILTER_DATEONLY` 캐시). 그 외 에러는 그대로 노출.
+     - **ATD열 표시**: ATD는 실제 값 그대로(미입력이면 空欄) — ETD로 채우지 않음(§0 데이터 없으면 空欄).
+       따라서 각 탭의 ATD 기간/日付 검색조건을 지정하면 ATD 空欄 행은 기존과 같이 걸러짐.
+     - **정렬 주의**: desc 정렬에서 ATD 空欄 booking은 뒤쪽에 옴 → `FETCH_TOP_LIMIT`(3000) 초과 시 먼저 잘림(현 실측 규모에선 해당 없음).
+     - **범위 밖(변경 없음)**: 그리드 열·필터·Excel出力·PATCH·取得期間 기본값([오늘−4개월, 오늘+1개월]) 무변경.
+     - **문법/전체 검토**: `node --check` 통과, 쿼리 생성 node 단위테스트, 태그 짝 v2.2.170과 일치,
+       `✦ Powered by LEENAI Automation System` 실사용 위치 수 유지.
    ✦ Powered by LEENAI Automation System
 ============================================================ */
 
@@ -4170,6 +4189,20 @@ function computeLiveDataTo(monthsForward=0){
   const d = new Date();
   if(monthsForward) d.setUTCMonth(d.getUTCMonth() + monthsForward);
   return d.toISOString().slice(0,10) + 'T23:59:59Z';
+}
+/* v2.2.171: 取得期間 판정 공용 쿼리 — ATD(crcf9_bl_etd)가 있으면 ATD 기준, 없으면(null) ETD(cr49f_etd) 기준.
+   loadLiveSales()/loadLiveDray() 2곳이 공유(수정 시 이 함수 1곳만 고칠 것). dateOnly=true면 cr49f_etd 비교에
+   YYYY-MM-DD 리터럴 사용(Date-only 형식 컬럼 대비 재시도용). */
+let ETD_FILTER_DATEONLY = false;
+function buildAtdEtdQuery(range, dateOnly){
+  const ef = dateOnly ? range.from.slice(0,10) : range.from;
+  const et = dateOnly ? range.to.slice(0,10)   : range.to;
+  const filter = `(crcf9_bl_etd ge ${range.from} and crcf9_bl_etd le ${range.to}) or `
+               + `(crcf9_bl_etd eq null and cr49f_etd ge ${ef} and cr49f_etd le ${et})`;
+  return `$filter=${encodeURIComponent(filter)}&$orderby=${encodeURIComponent('crcf9_bl_etd desc,cr49f_etd desc')}`;
+}
+function isDateLiteralTypeError(err){
+  return /incompatible types|Edm\.Date\b|Edm\.DateTimeOffset/i.test((err && err.message) || '');
 }
 const LIVE_DATA_TO = computeLiveDataTo(); // v2.2.164부터 loadLiveSales()/loadLiveDray() 둘 다 resolveFetchRange 호출 시 monthsForward=1을 직접 전달하므로(売上/Commission/通関/海上運賃/運送料/仕入 공통) 이 하드코딩 상수(미확장, 오늘까지) 자체는 실사용처 없음 — 과거 버전 호환용 정의만 유지
 
@@ -4645,13 +4678,22 @@ async function loadLiveSales(topN, opts={}){
     let fetchRange;
     try{ fetchRange = resolveFetchRange('live-atd-from', 'live-atd-to', 4, 1); }
     catch(err){ showLiveError(err.message, errId); if(btn){ btn.disabled=false; btn.textContent='ライブデータ取得'; } return; }
-    const dateFilter = `$filter=${encodeURIComponent('crcf9_bl_etd ge ' + fetchRange.from + ' and crcf9_bl_etd le ' + fetchRange.to)}&$orderby=${encodeURIComponent('crcf9_bl_etd desc')}`;
-    const { data: bookRes, removedFields } = await dvGetWithFieldFallback('cr49f_bookings', bookingFields, dateFilter, topN);
+    // v2.2.171: ATD 기준 → 「ATD 있으면 ATD / 없으면 ETD(cr49f_etd)」 기준으로 변경(buildAtdEtdQuery 공용)
+    let bookRes, removedFields, etdFilterNote = '';
+    try{
+      ({ data: bookRes, removedFields } = await dvGetWithFieldFallback('cr49f_bookings', bookingFields, buildAtdEtdQuery(fetchRange, ETD_FILTER_DATEONLY), topN));
+    }catch(err){
+      if(ETD_FILTER_DATEONLY || !isDateLiteralTypeError(err)) throw err;
+      ETD_FILTER_DATEONLY = true;
+      etdFilterNote = `ETD(cr49f_etd)条件を日付のみ形式で再試行: ${err.message}`;
+      ({ data: bookRes, removedFields } = await dvGetWithFieldFallback('cr49f_bookings', bookingFields, buildAtdEtdQuery(fetchRange, true), topN));
+    }
     const rawBookings = bookRes.value || [];
     const __perfT1 = performance.now(); // v2.2.143: 원본 bookings 목록 조회 완료 시점
 
     const bankCache = {}, contractCache = {}, packerCache = {}, saleDetailCache = {}, buyerNameCache = {}, purchaseContractCache = {}, bookingDetailCache = {}, agentCache = {}, customsCache = {}, carrierCostCache = {}; // v2.2.35: 通関(乙仲) 개별조회 캐시 / v2.2.37: 海上運賃(carrier_cost) 개별조회 캐시
     const diagnostics = [];
+    if(etdFilterNote) diagnostics.push(etdFilterNote); // v2.2.171
 
     // 컨테이너 entity set명 사전 probe (booking마다 반복하지 않고 딱 한 번만 판정, v2.2.28부터 공용 헬퍼
     // getContainerEntitySet() 사용 — 運送料タブ(loadLiveDray)와 동일 캐시 공유) — 각 후보별 실제 에러를
@@ -5215,8 +5257,16 @@ async function loadLiveDray(topN, opts={}){
 
     // ①-a ATD(crcf9_bl_etd)가 기간 안에 있는 부킹 GUID 목록만 가져온다(§select 최소화, $top=topN을
     // "고려할 부킹 수" 상한으로 사용 — 売上タブ와 동일한 안전상한 재사용).
-    const bkAtdFilter = `$filter=${encodeURIComponent('crcf9_bl_etd ge ' + fetchRange.from + ' and crcf9_bl_etd le ' + fetchRange.to)}&$orderby=${encodeURIComponent('crcf9_bl_etd desc')}&$select=cr49f_bookingid&$top=${topN}`;
-    const bkListRes = await dvGet(`cr49f_bookings?${bkAtdFilter}`);
+    // v2.2.171: 「ATD 있으면 ATD / 없으면 ETD(cr49f_etd)」 기준(buildAtdEtdQuery 공용, 売上系와 동일)
+    let bkListRes;
+    try{
+      bkListRes = await dvGet(`cr49f_bookings?${buildAtdEtdQuery(fetchRange, ETD_FILTER_DATEONLY)}&$select=cr49f_bookingid&$top=${topN}`);
+    }catch(err){
+      if(ETD_FILTER_DATEONLY || !isDateLiteralTypeError(err)) throw err;
+      ETD_FILTER_DATEONLY = true;
+      console.warn('[v2.2.171] ETD(cr49f_etd)条件を日付のみ形式で再試行:', err.message);
+      bkListRes = await dvGet(`cr49f_bookings?${buildAtdEtdQuery(fetchRange, true)}&$select=cr49f_bookingid&$top=${topN}`);
+    }
     const bookingIdsInRange = (bkListRes.value || []).map(b => b.cr49f_bookingid).filter(Boolean);
     const __perfT1 = performance.now(); // v2.2.143: 부킹ID목록 조회 완료 시점
 
