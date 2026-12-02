@@ -479,7 +479,7 @@
   <div class="splash-logo">LEEN<span>AI</span></div>
   <div class="splash-sys">経理システム</div>
   <div class="splash-title">販売・仕入管理</div>
-  <div class="splash-ver" id="splashVer">COMPASS accounting UI v2.2.171 (2026-12-02)</div>
+  <div class="splash-ver" id="splashVer">COMPASS accounting UI v2.2.172 (2026-12-02)</div>
   <div class="splash-div"></div>
   <div class="splash-desc">
     このツールを使用するには<br>
@@ -504,7 +504,7 @@
   <div class="header-right">
     <button class="theme-toggle-btn" id="btn-theme-toggle" title="ダークモード/ホワイトモード切替">🌙</button>
     <button class="login-btn" id="btn-login">🔐 ログイン (COMPASS)</button>
-    <span class="version-pill">COMPASS accounting UI v2.2.171 (2026-12-02) ｜ 取得期間 ATD未入力時はETD基準で取得</span>
+    <span class="version-pill">COMPASS accounting UI v2.2.172 (2026-12-02) ｜ 検索条件変更時にグリッドのチェックを全解除</span>
   </div>
 </div>
 <div style="text-align:right; padding:2px 24px 0; font-size:10px; color:var(--text3);">
@@ -3906,6 +3906,21 @@
      - **범위 밖(변경 없음)**: 그리드 열·필터·Excel出力·PATCH·取得期間 기본값([오늘−4개월, 오늘+1개월]) 무변경.
      - **문법/전체 검토**: `node --check` 통과, 쿼리 생성 node 단위테스트, 태그 짝 v2.2.170과 일치,
        `✦ Powered by LEENAI Automation System` 실사용 위치 수 유지.
+
+   v2.2.172 (2026-12-02) : ☐ 検索条件を変えたらグリッドのチェックを全解除(6탭 공통)
+     (사용자 요청 — "체크한 걸 잊어버리고 다른 검색을 한 경우 체크가 남아 있어서 支払日 등이 바뀌는 경우가 있어요.
+      검색을 새로 할 때 그리드의 체크를 전부 풀어 주세요")
+     - **원인**: 선택 상태(`salesSelectedInvoices`/`commissionSelectedInvoices`/`purchaseSelectedIds`/`draySelectedIds`/
+       `customsSelectedInvoices`/`maritimeSelectedInvoices`)가 검색조건 변경 후에도 유지 → 화면에 안 보이는 행까지
+       一括編集 대상에 남아 의도치 않은 PATCH 가능.
+     - **변경**: 신규 공용 함수 `clearSelectionOnSearch(set, refreshBar)` — 선택이 있으면 비우고 編集バー를 닫음.
+       6탭 `refresh{Tab}FilterUI()` 맨 앞에서 호출. 이 함수는 §4-4 규칙상 검색조건 변경 시 반드시 거치는 경로이므로
+       드롭다운·複数選択·候補入力·フリー検索·日付·「空」체크·条件クリア·ライブデータ取得(init 재호출) 전부에 적용됨.
+     - **유지(해제하지 않음)**: 헤더 정렬 클릭, 행 체크/全選択 토글, PATCH 후 재렌더(성공 행만 해제하는 v2.2.88/89 동작 그대로)
+       — 이 경로들은 `render{Tab}Table()`만 호출하고 `refresh{Tab}FilterUI()`를 거치지 않음(호출처 전수 확인).
+     - **범위 밖(변경 없음)**: 필터 판정·데이터 취득·Excel出力·PATCH 로직 무변경.
+     - **문법/전체 검토**: `node --check` 통과, 신규 함수 node 단위테스트, 태그 짝 v2.2.171과 일치,
+       `✦ Powered by LEENAI Automation System` 실사용 위치 수 유지.
    ✦ Powered by LEENAI Automation System
 ============================================================ */
 
@@ -5877,7 +5892,16 @@ function rebuildSelect(id, options, currentVal, formatter){
 }
 
 /* すべてのフィルタUI（選択肢+選択状態）を、現在の他条件に合わせて再計算・再描画する */
+/* v2.2.172: 検索条件変更時のチェック全解除(6탭 공통). refresh{Tab}FilterUI() 맨 앞에서 호출 —
+   정렬·행 체크·PATCH 후 재렌더는 render{Tab}Table()만 쓰므로 영향 없음. */
+function clearSelectionOnSearch(selectedSet, refreshEditBar){
+  if(!selectedSet || !selectedSet.size) return false;
+  selectedSet.clear();
+  if(typeof refreshEditBar === 'function') refreshEditBar(); // 선택 0건 → 編集バー 닫힘
+  return true;
+}
 function refreshSalesFilterUI(){
+  clearSelectionOnSearch(salesSelectedInvoices, refreshSalesEditBar); // v2.2.172
   const f = salesFilter;
   const invoiceOptions  = computeOptions('invoiceNo');
   const bookingOptions  = computeOptions('bookingNo');
@@ -7722,6 +7746,7 @@ function computeCommissionOptions(dim){
 
 /* すべてのフィルタUI（選択肢+選択状態）を、現在の他条件に合わせて再計算・再描画する */
 function refreshCommissionFilterUI(){
+  clearSelectionOnSearch(commissionSelectedInvoices, refreshCommissionEditBar); // v2.2.172
   const f = commissionFilter;
   const buyerOptions       = computeCommissionOptions('buyer');
   const saleCOOptions      = computeCommissionOptions('saleCO');
@@ -8150,6 +8175,7 @@ function computePurchaseOptions(dim){
 }
 
 function refreshPurchaseFilterUI(){
+  clearSelectionOnSearch(purchaseSelectedIds, refreshPurchaseEditBar); // v2.2.172
   const f = purchaseFilter;
   const buyerOptions      = computePurchaseOptions('buyer');
   const pidOptions        = computePurchaseOptions('purchaseId');
@@ -8626,6 +8652,7 @@ function computeDrayOptions(dim){
 }
 
 function refreshDrayFilterUI(){
+  clearSelectionOnSearch(draySelectedIds, refreshDrayEditBar); // v2.2.172
   const f = drayFilter;
   const plantOptions       = computeDrayOptions('plant');
   const vendorOptions      = computeDrayOptions('vendor');
@@ -9088,6 +9115,7 @@ function computeCustomsOptions(dim){
 }
 
 function refreshCustomsFilterUI(){
+  clearSelectionOnSearch(customsSelectedInvoices, refreshCustomsEditBar); // v2.2.172
   const f = customsFilter;
   const forwarderOptions   = computeCustomsOptions('forwarder');
   const invoiceOptions     = computeCustomsOptions('invoiceNo');
@@ -9534,6 +9562,7 @@ function computeMaritimeOptions(dim){
 
 /* すべてのフィルタUI（選択肢+選択状態）を、現在の他条件に合わせて再計算・再描画する */
 function refreshMaritimeFilterUI(){
+  clearSelectionOnSearch(maritimeSelectedInvoices, refreshMaritimeEditBar); // v2.2.172
   const f = maritimeFilter;
   const polOptions         = computeMaritimeOptions('pol');
   const podOptions         = computeMaritimeOptions('pod');
